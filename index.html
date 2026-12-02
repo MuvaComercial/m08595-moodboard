@@ -31,6 +31,11 @@ h1{font:700 20px/1.25 "Cascadia Code",Consolas,monospace;margin:0}h1 span{color:
 .th .play{position:absolute;right:6px;bottom:6px;background:#000b;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px}
 .lbl{font:11px/1.3 "Cascadia Code",Consolas,monospace;color:#adb5bd;margin-top:4px;word-break:break-all;user-select:text;cursor:text}
 .sortable-ghost{opacity:.3}.sortable-chosen .th{outline:2px solid var(--acc)}
+.th .sel{position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:50%;background:#000a;border:2px solid #fff;color:transparent;font:800 13px/18px system-ui;text-align:center;cursor:pointer;opacity:0;transition:opacity .12s}
+.th:hover .sel,.card.on .sel,body.selmode .sel{opacity:1}.card.on .sel{background:var(--acc);border-color:var(--acc);color:#111}
+.card.on .th{outline:3px solid var(--acc);outline-offset:-3px}
+.col h2 .del{margin-left:auto;cursor:pointer;color:var(--mut);font-size:16px;padding:0 4px;user-select:none}.col h2 .del:hover{color:#f87171}
+.btn.red{background:#7f1d1d;border-color:#b91c1c;color:#fff;font-weight:700}
 .lb{position:fixed;inset:0;z-index:50;background:#000e;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px}
 .lb img,.lb video{max-width:88vw;max-height:80vh;border-radius:6px;background:#000}
 .lb .cap{color:#cfcfcf;font:12px "Cascadia Code",Consolas,monospace;user-select:text;text-align:center;padding:0 16px}
@@ -49,11 +54,13 @@ footer{color:var(--mut);font-size:12px;padding:0 16px 24px}
   <div class="tools">
     <span class="zoom">− <input type="range" id="zoom" min="70" max="320" step="10" value="150"> +</span>
     <button class="btn acc" id="addcol">+ Nova coluna</button>
+    <button class="btn red" id="delsel" style="display:none">Excluir selecionadas</button>
+    <button class="btn" id="undo" style="display:none">Desfazer</button>
     <button class="btn" id="reset">Voltar ao original</button>
   </div>
 </header>
 <div class="board" id="board"></div>
-<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
+<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para excluir: clique no ✓ do canto da foto (ou Ctrl+clique) para marcar uma ou várias refs e aperte Delete ou "Excluir selecionadas"; o × no título exclui a coluna inteira; "Desfazer" (Ctrl+Z) volta. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
 <div class="lb" id="lb"><span class="x" id="lbx">×</span><span class="ar l" id="lbl">‹</span><span class="ar r" id="lbr">›</span><img id="lbimg" alt=""><video id="lbvid" controls loop playsinline></video><div class="cap" id="lbcap"></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -63,14 +70,20 @@ const $ = (id) => document.getElementById(id);
 const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2200); };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
-function fresh() { return { cols: DATA.map((c, i) => ({ id: "c" + i, title: c.title, refs: c.refs.map((r) => r.t) })) }; }
+function fresh() { return { cols: DATA.map((c, i) => ({ id: "c" + i, title: c.title, refs: c.refs.map((r) => r.t) })), deleted: [] }; }
+const sel = new Set(), undoStack = [];
+function snap() { undoStack.push(JSON.stringify(state)); if (undoStack.length > 30) undoStack.shift(); $("undo").style.display = "inline-block"; }
+function updSel() { $("delsel").style.display = sel.size ? "inline-block" : "none"; $("delsel").textContent = `Excluir selecionadas (${sel.size})`;
+  document.body.classList.toggle("selmode", sel.size > 0); document.querySelectorAll(".card").forEach((d) => d.classList.toggle("on", sel.has(d.dataset.k))); }
+function delSelected() { if (!sel.size) return; snap(); state.deleted = (state.deleted || []).concat([...sel]);
+  state.cols.forEach((c) => c.refs = c.refs.filter((k) => !sel.has(k))); const n = sel.size; sel.clear(); save(); render(); updSel(); toast(`${n} ref(s) excluída(s) · Desfazer volta`); }
 const REF = {};
 function render() {
   const b = $("board");
   b.innerHTML = state.cols.map((c) => `<section class="col" data-id="${c.id}">
-    <h2><span class="h" title="arraste para mover a coluna">⠿</span><span class="t" contenteditable="true" spellcheck="false">${esc(c.title)}</span><span class="n">${c.refs.length}</span></h2>
+    <h2><span class="h" title="arraste para mover a coluna">⠿</span><span class="t" contenteditable="true" spellcheck="false">${esc(c.title)}</span><span class="n">${c.refs.length}</span><span class="del" title="excluir esta coluna">×</span></h2>
     <div class="grid">${c.refs.map((k) => { const r = REF[k]; if (!r) return "";
-      return `<div class="card" data-k="${esc(k)}"><div class="th"><img loading="lazy" src="${esc(r.t)}" alt="">${r.v ? '<span class="play">▶ vídeo</span>' : ""}</div><div class="lbl">${esc(r.label)}</div></div>`; }).join("")}</div></section>`).join("");
+      return `<div class="card" data-k="${esc(k)}"><div class="th"><span class="sel" title="selecionar">✓</span><img loading="lazy" src="${esc(r.t)}" alt="">${r.v ? '<span class="play">▶ vídeo</span>' : ""}</div><div class="lbl">${esc(r.label)}</div></div>`; }).join("")}</div></section>`).join("");
   const tot = state.cols.reduce((a, c) => a + c.refs.length, 0);
   $("sub").textContent = `${state.cols.length} colunas · ${tot} refs`;
   b.querySelectorAll(".grid").forEach((g) => new Sortable(g, {
@@ -107,20 +120,37 @@ function openLB(k) { const s = state.cols.find((c) => c.refs.includes(k)); lst =
 function closeLB() { $("lb").style.display = "none"; const v = $("lbvid"); v.pause(); v.removeAttribute("src"); v.load(); }
 const step = (d) => { idx = (idx + d + lst.length) % lst.length; show(); };
 let down = null;
-$("board").addEventListener("pointerdown", (e) => { const th = e.target.closest(".th"); down = th ? { x: e.clientX, y: e.clientY, k: th.parentElement.dataset.k } : null; });
-$("board").addEventListener("pointerup", (e) => { if (!down) return; const moveu = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; const k = down.k; down = null; if (!moveu) openLB(k); });
+$("board").addEventListener("click", (e) => {
+  const d = e.target.closest(".del"); if (d) { const id = d.closest(".col").dataset.id; const c = state.cols.find((x) => x.id === id);
+    if (!confirm(`Excluir a coluna ${c.title} e as ${c.refs.length} refs dela?`)) return;
+    snap(); state.deleted = (state.deleted || []).concat(c.refs); state.cols = state.cols.filter((x) => x.id !== id); save(); render(); updSel(); toast("coluna excluída · Desfazer volta"); return; }
+  const s = e.target.closest(".sel"); if (s) { const k = s.closest(".card").dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); updSel(); } });
+$("board").addEventListener("pointerdown", (e) => { if (e.target.closest(".sel")) { down = null; return; }
+  if ((e.ctrlKey || e.metaKey || sel.size) && e.target.closest(".th")) { down = { sel: true, x: e.clientX, y: e.clientY, k: e.target.closest(".card").dataset.k }; return; }
+  const th = e.target.closest(".th"); down = th ? { x: e.clientX, y: e.clientY, k: th.parentElement.dataset.k } : null; });
+$("board").addEventListener("pointerup", (e) => { if (!down) return; const moveu = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; const k = down.k, m = down.sel; down = null;
+  if (moveu) return; if (m) { sel.has(k) ? sel.delete(k) : sel.add(k); updSel(); } else openLB(k); });
 $("lb").onclick = (e) => { if (e.target.id === "lb") closeLB(); };
 $("lbx").onclick = closeLB; $("lbl").onclick = (e) => { e.stopPropagation(); step(-1); }; $("lbr").onclick = (e) => { e.stopPropagation(); step(1); };
-document.addEventListener("keydown", (e) => { if ($("lb").style.display !== "flex") return;
+$("delsel").onclick = delSelected;
+$("undo").onclick = () => { if (!undoStack.length) return; state = JSON.parse(undoStack.pop()); save(); render(); sel.clear(); updSel();
+  if (!undoStack.length) $("undo").style.display = "none"; toast("desfeito"); };
+document.addEventListener("keydown", (e) => {
+  if ($("lb").style.display !== "flex") {
+    if (e.target.isContentEditable) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && sel.size) { e.preventDefault(); delSelected(); }
+    else if (e.key === "Escape" && sel.size) { sel.clear(); updSel(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $("undo").click(); }
+    return; }
   if (e.key === "Escape") closeLB(); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "ArrowRight") step(1); });
 fetch("data.json").then((r) => r.json()).then((d) => {
   DATA = d; DATA.forEach((c) => c.refs.forEach((r) => REF[r.t] = r));
   try { state = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { state = null; }
   if (!state || !Array.isArray(state.cols)) state = fresh();
-  const known = new Set(state.cols.flatMap((c) => c.refs));            // refs novas do servidor entram na coluna de origem
+  const known = new Set(state.cols.flatMap((c) => c.refs).concat(state.deleted || []));            // refs novas do servidor entram na coluna de origem
   fresh().cols.forEach((fc, i) => fc.refs.forEach((k) => { if (!known.has(k)) { (state.cols.find((c) => c.title === fc.title) || state.cols[i] || state.cols[0]).refs.push(k); } }));
   state.cols.forEach((c) => c.refs = c.refs.filter((k) => REF[k]));
-  render();
+  render(); updSel();
 }).catch(() => $("sub").textContent = "erro ao carregar os dados");
 </script>
 </body>
