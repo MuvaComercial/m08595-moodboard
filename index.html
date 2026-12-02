@@ -61,7 +61,7 @@ footer{color:var(--mut);font-size:12px;padding:0 16px 24px}
   </div>
 </header>
 <div class="board" id="board"></div>
-<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para excluir: clique no ✓ do canto da foto (ou Ctrl+clique) para marcar uma ou várias refs e aperte Delete ou "Excluir selecionadas"; o × no título exclui a coluna inteira; "Desfazer" (Ctrl+Z) volta. Segure ESPAÇO e arraste para andar pela cena. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
+<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para excluir: clique no ✓ do canto da foto (ou Ctrl+clique) para marcar uma ou várias refs e aperte Delete ou "Excluir selecionadas"; o × no título exclui a coluna inteira; "Desfazer" (Ctrl+Z) volta. Segure ESPAÇO e arraste para andar pela cena. Com várias refs marcadas, arrastar uma leva todas juntas. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
 <div class="lb" id="lb"><span class="x" id="lbx">×</span><span class="ar l" id="lbl">‹</span><span class="ar r" id="lbr">›</span><img id="lbimg" alt=""><video id="lbvid" controls loop playsinline></video><div class="cap" id="lbcap"></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -72,7 +72,7 @@ const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
 function fresh() { return { cols: DATA.map((c, i) => ({ id: "c" + i, title: c.title, refs: c.refs.map((r) => r.t) })), deleted: [] }; }
-const sel = new Set(), undoStack = [];
+const sel = new Set(), undoStack = []; let grupoDrag = null;
 function snap() { undoStack.push(JSON.stringify(state)); if (undoStack.length > 30) undoStack.shift(); $("undo").style.display = "inline-block"; }
 function updSel() { $("delsel").style.display = sel.size ? "inline-block" : "none"; $("delsel").textContent = `Excluir selecionadas (${sel.size})`;
   document.body.classList.toggle("selmode", sel.size > 0); document.querySelectorAll(".card").forEach((d) => d.classList.toggle("on", sel.has(d.dataset.k))); }
@@ -89,7 +89,17 @@ function render() {
   $("sub").textContent = `${state.cols.length} colunas · ${tot} refs`;
   b.querySelectorAll(".grid").forEach((g) => new Sortable(g, {
     group: "mb", animation: 150, handle: ".th", ghostClass: "sortable-ghost",
-    onEnd() { sync(); } }));
+    onStart(evt) { grupoDrag = sel.has(evt.item.dataset.k) && sel.size > 1
+        ? [...document.querySelectorAll(".card")].filter((d) => sel.has(d.dataset.k)) : null;
+      if (grupoDrag) grupoDrag.forEach((d) => { if (d !== evt.item) d.style.opacity = ".35"; }); },
+    onEnd(evt) {
+      if (grupoDrag) {                       // várias selecionadas: todas vão juntas, na ordem em que estavam
+        const i = grupoDrag.indexOf(evt.item); let ant = evt.item;
+        grupoDrag.slice(0, i).reverse().forEach((d) => { ant.before(d); ant = d; });
+        ant = evt.item; grupoDrag.slice(i + 1).forEach((d) => { ant.after(d); ant = d; });
+        grupoDrag.forEach((d) => d.style.opacity = ""); toast(`${grupoDrag.length} refs movidas juntas`); grupoDrag = null;
+      }
+      sync(); } }));
   new Sortable(b, { animation: 180, handle: ".h", draggable: ".col", ghostClass: "sortable-ghost",
     onEnd() { const ord = [...b.querySelectorAll(":scope > .col")].map((s) => s.dataset.id);
       state.cols.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); save(); } });
