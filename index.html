@@ -20,6 +20,8 @@ h1{font:700 20px/1.25 "Cascadia Code",Consolas,monospace;margin:0}h1 span{color:
 .col{flex:none;width:calc(var(--cw) * 4 + 3 * 8px + 24px);background:#1a1a1a;border:1px solid var(--line);border-radius:8px;padding:12px}
 .col h2{font:700 15px/1.2 "Cascadia Code",Consolas,monospace;margin:0 0 10px;display:flex;gap:8px;align-items:baseline;letter-spacing:.04em}
 .col h2 .n{color:var(--mut);font-weight:400;font-size:12px}
+.col h2 .h{cursor:grab;color:var(--mut);font-size:16px;user-select:none;padding:0 2px}.col h2 .h:hover{color:var(--acc)}
+.col.sortable-ghost{opacity:.35}
 .col h2 .t{outline:none;border-radius:3px}.col h2 .t:focus{background:#333;padding:0 4px}
 .grid{display:grid;grid-template-columns:repeat(4,var(--cw));gap:8px;min-height:120px;align-content:start;border-radius:6px}
 .grid:empty{border:2px dashed #444}
@@ -51,7 +53,7 @@ footer{color:var(--mut);font-size:12px;padding:0 16px 24px}
   </div>
 </header>
 <div class="board" id="board"></div>
-<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
+<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
 <div class="lb" id="lb"><span class="x" id="lbx">×</span><span class="ar l" id="lbl">‹</span><span class="ar r" id="lbr">›</span><img id="lbimg" alt=""><video id="lbvid" controls loop playsinline></video><div class="cap" id="lbcap"></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -66,7 +68,7 @@ const REF = {};
 function render() {
   const b = $("board");
   b.innerHTML = state.cols.map((c) => `<section class="col" data-id="${c.id}">
-    <h2><span class="t" contenteditable="true" spellcheck="false">${esc(c.title)}</span><span class="n">${c.refs.length}</span></h2>
+    <h2><span class="h" title="arraste para mover a coluna">⠿</span><span class="t" contenteditable="true" spellcheck="false">${esc(c.title)}</span><span class="n">${c.refs.length}</span></h2>
     <div class="grid">${c.refs.map((k) => { const r = REF[k]; if (!r) return "";
       return `<div class="card" data-k="${esc(k)}"><div class="th"><img loading="lazy" src="${esc(r.t)}" alt="">${r.v ? '<span class="play">▶ vídeo</span>' : ""}</div><div class="lbl">${esc(r.label)}</div></div>`; }).join("")}</div></section>`).join("");
   const tot = state.cols.reduce((a, c) => a + c.refs.length, 0);
@@ -74,6 +76,9 @@ function render() {
   b.querySelectorAll(".grid").forEach((g) => new Sortable(g, {
     group: "mb", animation: 150, handle: ".th", ghostClass: "sortable-ghost",
     onEnd() { sync(); } }));
+  new Sortable(b, { animation: 180, handle: ".h", draggable: ".col", ghostClass: "sortable-ghost",
+    onEnd() { const ord = [...b.querySelectorAll(":scope > .col")].map((s) => s.dataset.id);
+      state.cols.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); save(); } });
   b.querySelectorAll(".col h2 .t").forEach((t) => {
     t.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); t.blur(); } });
     t.addEventListener("blur", () => { const id = t.closest(".col").dataset.id; const c = state.cols.find((x) => x.id === id);
