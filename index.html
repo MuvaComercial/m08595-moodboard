@@ -61,7 +61,7 @@ footer{color:var(--mut);font-size:12px;padding:0 16px 24px}
   </div>
 </header>
 <div class="board" id="board"></div>
-<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para excluir: clique no ✓ do canto da foto (ou Ctrl+clique) para marcar uma ou várias refs e aperte Delete ou "Excluir selecionadas"; o × no título exclui a coluna inteira; "Desfazer" (Ctrl+Z) volta. Segure ESPAÇO e arraste para andar pela cena. Com várias refs marcadas, arrastar uma leva todas juntas. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
+<footer>Arraste a foto para mudar a ordem ou levar para outra coluna: as outras se reorganizam sozinhas. Clique na foto para ver grande (vídeo toca sozinho; ← → navega na coluna; Esc fecha). O nome do arquivo pode ser selecionado e copiado. Para excluir: clique no ✓ do canto da foto (ou Ctrl+clique) para marcar uma ou várias refs e aperte Delete ou "Excluir selecionadas"; o × no título exclui a coluna inteira; "Desfazer" (Ctrl+Z) volta. Segure ESPAÇO e arraste para andar pela cena. Com várias refs marcadas, arrastar uma leva todas juntas; clicar fora das refs desmarca. Para mover uma coluna inteira, arraste pelo ⠿ ao lado do título: as outras se reorganizam sozinhas. Clique no título da coluna para renomear. As mudanças ficam salvas neste navegador.</footer>
 <div class="lb" id="lb"><span class="x" id="lbx">×</span><span class="ar l" id="lbl">‹</span><span class="ar r" id="lbr">›</span><img id="lbimg" alt=""><video id="lbvid" controls loop playsinline></video><div class="cap" id="lbcap"></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -144,6 +144,9 @@ $("board").addEventListener("pointerup", (e) => { if (!down) return; const moveu
 $("lb").onclick = (e) => { if (e.target.id === "lb") closeLB(); };
 $("lbx").onclick = closeLB; $("lbl").onclick = (e) => { e.stopPropagation(); step(-1); }; $("lbr").onclick = (e) => { e.stopPropagation(); step(1); };
 $("delsel").onclick = delSelected;
+// clique fora das refs (fundo, área entre colunas, cabeçalho) desmarca tudo
+document.addEventListener("pointerdown", (e) => { if (!sel.size || spaceDown || e.button !== 0) return;
+  if (e.target.closest(".card, .tools, #lb, .toast")) return; sel.clear(); updSel(); });
 $("undo").onclick = () => { if (!undoStack.length) return; state = JSON.parse(undoStack.pop()); save(); render(); sel.clear(); updSel();
   if (!undoStack.length) $("undo").style.display = "none"; toast("desfeito"); };
 document.addEventListener("keydown", (e) => {
