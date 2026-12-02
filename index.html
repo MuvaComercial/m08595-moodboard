@@ -71,7 +71,7 @@ const $ = (id) => document.getElementById(id);
 const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2200); };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
-function fresh() { return { cols: DATA.map((c, i) => ({ id: "c" + i, title: c.title, refs: c.refs.map((r) => r.t) })), deleted: [] }; }
+function fresh() { return { cols: DATA.map((c, i) => ({ id: "c" + i, title: c.title, origem: c.title, refs: c.refs.map((r) => r.t) })), deleted: [], deletedCols: [] }; }
 const sel = new Set(), undoStack = []; let grupoDrag = null;
 function snap() { undoStack.push(JSON.stringify(state)); if (undoStack.length > 30) undoStack.shift(); $("undo").style.display = "inline-block"; }
 function updSel() { $("delsel").style.display = sel.size ? "inline-block" : "none"; $("delsel").textContent = `Excluir selecionadas (${sel.size})`;
@@ -106,7 +106,7 @@ function render() {
   b.querySelectorAll(".col h2 .t").forEach((t) => {
     t.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); t.blur(); } });
     t.addEventListener("blur", () => { const id = t.closest(".col").dataset.id; const c = state.cols.find((x) => x.id === id);
-      const v = t.textContent.trim().toUpperCase(); if (c && v && v !== c.title) { c.title = v; save(); toast("coluna renomeada"); } t.textContent = c.title; });
+      const v = t.textContent.trim().toUpperCase(); if (c && v && v !== c.title) { c.origem = c.origem || c.title; c.title = v; save(); toast("coluna renomeada"); } t.textContent = c.title; });
   });
 }
 function sync() {
@@ -134,7 +134,7 @@ let down = null;
 $("board").addEventListener("click", (e) => {
   const d = e.target.closest(".del"); if (d) { const id = d.closest(".col").dataset.id; const c = state.cols.find((x) => x.id === id);
     if (!confirm(`Excluir a coluna ${c.title} e as ${c.refs.length} refs dela?`)) return;
-    snap(); state.deleted = (state.deleted || []).concat(c.refs); state.cols = state.cols.filter((x) => x.id !== id); save(); render(); updSel(); toast("coluna excluída · Desfazer volta"); return; }
+    snap(); state.deleted = (state.deleted || []).concat(c.refs); state.deletedCols = (state.deletedCols || []).concat([c.origem || c.title]); state.cols = state.cols.filter((x) => x.id !== id); save(); render(); updSel(); toast("coluna excluída · Desfazer volta"); return; }
   const s = e.target.closest(".sel"); if (s) { const k = s.closest(".card").dataset.k; sel.has(k) ? sel.delete(k) : sel.add(k); updSel(); } });
 $("board").addEventListener("pointerdown", (e) => { if (e.target.closest(".sel")) { down = null; return; }
   if ((e.ctrlKey || e.metaKey || sel.size) && e.target.closest(".th")) { down = { sel: true, x: e.clientX, y: e.clientY, k: e.target.closest(".card").dataset.k }; return; }
@@ -176,7 +176,11 @@ fetch("data.json").then((r) => r.json()).then((d) => {
   try { state = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { state = null; }
   if (!state || !Array.isArray(state.cols)) state = fresh();
   const known = new Set(state.cols.flatMap((c) => c.refs).concat(state.deleted || []));            // refs novas do servidor entram na coluna de origem
-  fresh().cols.forEach((fc, i) => fc.refs.forEach((k) => { if (!known.has(k)) { (state.cols.find((c) => c.title === fc.title) || state.cols[i] || state.cols[0]).refs.push(k); } }));
+  // refs novas da atualização: vão para a coluna de mesmo nome; se a coluna é nova, ela aparece no fim
+  fresh().cols.forEach((fc, i) => { const novas = fc.refs.filter((k) => !known.has(k)); if (!novas.length) return;
+    let alvo = state.cols.find((c) => c.title === fc.title || c.origem === fc.title);
+    if (!alvo) { if ((state.deletedCols || []).includes(fc.title)) return; alvo = { id: "u" + i + "_" + Date.now(), title: fc.title, origem: fc.title, refs: [] }; state.cols.push(alvo); }
+    alvo.refs.push(...novas); });
   state.cols.forEach((c) => c.refs = c.refs.filter((k) => REF[k]));
   render(); updSel();
 }).catch(() => $("sub").textContent = "erro ao carregar os dados");
