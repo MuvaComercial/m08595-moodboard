@@ -175,7 +175,7 @@ document.addEventListener("pointermove", (e) => { if (!panning) return; e.preven
 document.addEventListener("pointerup", (e) => { if (!panning) return; e.stopPropagation(); panning = null; document.body.classList.remove("grabbing"); }, true);
 document.addEventListener("mousedown", (e) => { if (spaceDown) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener("dragstart", (e) => { if (spaceDown) e.preventDefault(); }, true);
-fetch("data.json").then((r) => r.json()).then((d) => {
+fetch("data.json?v=" + Date.now()).then((r) => r.json()).then((d) => {
   DATA = d; DATA.forEach((c) => c.refs.forEach((r) => REF[r.t] = r));
   try { state = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { state = null; }
   if (!state || !Array.isArray(state.cols)) state = fresh();
@@ -183,7 +183,7 @@ fetch("data.json").then((r) => r.json()).then((d) => {
   // refs novas da atualização: vão para a coluna de mesmo nome; se a coluna é nova, ela aparece no fim
   fresh().cols.forEach((fc, i) => { const novas = fc.refs.filter((k) => !known.has(k)); if (!novas.length) return;
     let alvo = state.cols.find((c) => c.title === fc.title || c.origem === fc.title);
-    if (!alvo) { if ((state.deletedCols || []).includes(fc.title)) return; alvo = { id: "u" + i + "_" + Date.now(), title: fc.title, origem: fc.title, refs: [] }; state.cols.push(alvo); }
+    if (!alvo) { if ((state.deletedCols || []).includes(fc.title)) return; alvo = { id: "u" + i + "_" + Date.now(), title: fc.title, origem: fc.title, refs: [] }; state.cols.unshift(alvo); }
     alvo.refs.push(...novas); });
   state.cols.forEach((c) => c.refs = c.refs.filter((k) => REF[k]));
   render(); updSel();
