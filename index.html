@@ -121,6 +121,10 @@ $("reset").onclick = () => { if (!confirm("Voltar à ordem e às colunas origina
 const Z = $("zoom"); const setZ = (v) => document.documentElement.style.setProperty("--cw", v + "px");
 try { const z = localStorage.getItem(KEY + "_z"); if (z) Z.value = z; } catch (e) {}
 setZ(Z.value); Z.oninput = () => { setZ(Z.value); try { localStorage.setItem(KEY + "_z", Z.value); } catch (e) {} };
+// zoom da viewport: Ctrl+scroll no mouse e pinça no trackpad (o navegador manda ctrlKey no gesto)
+const nudgeZ = (d) => { const v = Math.min(+Z.max, Math.max(+Z.min, +Z.value + d)); if (v != Z.value) { Z.value = v; Z.oninput(); } };
+window.addEventListener("wheel", (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); nudgeZ(e.deltaY < 0 ? 10 : -10); }, { passive: false });
+document.addEventListener("keydown", (e) => { if (!(e.ctrlKey || e.metaKey)) return; if (e.key === "+" || e.key === "=") { e.preventDefault(); nudgeZ(10); } else if (e.key === "-") { e.preventDefault(); nudgeZ(-10); } });
 // lightbox
 let lst = [], idx = 0;
 function show() { const r = REF[lst[idx]]; const img = $("lbimg"), vid = $("lbvid");
