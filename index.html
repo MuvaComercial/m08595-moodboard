@@ -215,6 +215,10 @@ fetch("data.json?v=" + Date.now()).then((r) => r.json()).then((d) => {
   if (!state || !Array.isArray(state.cols)) state = fresh();
   const known = new Set(state.cols.flatMap((c) => c.refs).concat(state.deleted || []));            // refs novas do servidor entram na coluna de origem
   // refs novas da atualização: vão para a coluna de mesmo nome; se a coluna é nova, ela aparece no fim
+  // coluna nova do servidor que ainda nao existe neste navegador: entra inteira, levando as refs dela das outras colunas
+  fresh().cols.forEach((fc, i) => { if (state.cols.some((c) => c.title === fc.title || c.origem === fc.title) || (state.deletedCols || []).includes(fc.title)) return;
+    const mv = new Set(fc.refs); state.cols.forEach((c) => c.refs = c.refs.filter((k) => !mv.has(k)));
+    state.cols.unshift({ id: "s" + i + "_" + Date.now(), title: fc.title, origem: fc.title, refs: fc.refs.slice() }); fc.refs.forEach((k) => known.add(k)); });
   fresh().cols.forEach((fc, i) => { const novas = fc.refs.filter((k) => !known.has(k)); if (!novas.length) return;
     let alvo = state.cols.find((c) => c.title === fc.title || c.origem === fc.title);
     if (!alvo) { if ((state.deletedCols || []).includes(fc.title)) return; alvo = { id: "u" + i + "_" + Date.now(), title: fc.title, origem: fc.title, refs: [] }; state.cols.unshift(alvo); }
