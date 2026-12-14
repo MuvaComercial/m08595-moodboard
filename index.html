@@ -120,9 +120,16 @@ $("addcol").onclick = () => { const n = (prompt("Nome da nova coluna:") || "").t
 $("reset").onclick = () => { if (!confirm("Voltar à ordem e às colunas originais? As mudanças deste navegador serão perdidas.")) return; state = fresh(); save(); render(); };
 const Z = $("zoom"); const setZ = (v) => document.documentElement.style.setProperty("--cw", v + "px");
 try { const z = localStorage.getItem(KEY + "_z"); if (z) Z.value = z; } catch (e) {}
-setZ(Z.value); Z.oninput = () => { setZ(Z.value); try { localStorage.setItem(KEY + "_z", Z.value); } catch (e) {} };
+setZ(Z.value); Z.oninput = () => { if (typeof setBZ === "function" && BZ < 1) setBZ(1); setZ(Z.value); try { localStorage.setItem(KEY + "_z", Z.value); } catch (e) {} };
 // zoom da viewport: Ctrl+scroll no mouse e pinça no trackpad (o navegador manda ctrlKey no gesto)
-const nudgeZ = (d) => { const v = Math.min(+Z.max, Math.max(+Z.min, +Z.value + d)); if (v != Z.value) { Z.value = v; Z.oninput(); } };
+// zoom out infinito: abaixo do minimo do slider, a cena inteira encolhe (zoom do board), sem limite pratico
+let BZ = 1; try { BZ = Math.min(1, Math.max(0.01, +(localStorage.getItem(KEY + "_bz") || 1))); } catch (e) {}
+const setBZ = (v) => { BZ = Math.min(1, Math.max(0.01, v)); $("board").style.zoom = BZ; try { localStorage.setItem(KEY + "_bz", BZ); } catch (e) {} };
+setBZ(BZ);
+const nudgeZ = (d) => {
+  if (d < 0 && +Z.value <= +Z.min) { setBZ(BZ * 0.88); return; }
+  if (d > 0 && BZ < 1) { setBZ(BZ / 0.88 > 0.995 ? 1 : BZ / 0.88); return; }
+  const v = Math.min(+Z.max, Math.max(+Z.min, +Z.value + d)); if (v != Z.value) { Z.value = v; Z.oninput(); } };
 window.addEventListener("wheel", (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); nudgeZ(e.deltaY < 0 ? 10 : -10); }, { passive: false });
 document.addEventListener("keydown", (e) => { if (!(e.ctrlKey || e.metaKey)) return; if (e.key === "+" || e.key === "=") { e.preventDefault(); nudgeZ(10); } else if (e.key === "-") { e.preventDefault(); nudgeZ(-10); } });
 // lightbox
