@@ -96,7 +96,7 @@ function render() {
   const tot = state.cols.reduce((a, c) => a + c.refs.length, 0);
   $("sub").textContent = `${state.cols.length} colunas · ${tot} refs`;
   b.querySelectorAll(".grid").forEach((g) => new Sortable(g, {
-    group: "mb", animation: 150, handle: ".th", ghostClass: "sortable-ghost",
+    group: "mb", animation: 150, handle: ".th", ghostClass: "sortable-ghost", scroll: false,
     onStart(evt) { grupoDrag = sel.has(evt.item.dataset.k) && sel.size > 1
         ? [...document.querySelectorAll(".card")].filter((d) => sel.has(d.dataset.k)) : null;
       if (grupoDrag) grupoDrag.forEach((d) => { if (d !== evt.item) d.style.opacity = ".35"; }); },
@@ -108,7 +108,7 @@ function render() {
         grupoDrag.forEach((d) => d.style.opacity = ""); toast(`${grupoDrag.length} refs movidas juntas`); grupoDrag = null;
       }
       sync(); } }));
-  new Sortable(b, { animation: 180, handle: ".h", draggable: ".col", ghostClass: "sortable-ghost",
+  new Sortable(b, { animation: 180, handle: ".h", draggable: ".col", ghostClass: "sortable-ghost", scroll: false,
     onEnd() { const ord = [...b.querySelectorAll(":scope > .col")].map((s) => s.dataset.id);
       state.cols.sort((a, c) => ord.indexOf(a.id) - ord.indexOf(c.id)); save(); } });
   b.querySelectorAll(".col h2 .t").forEach((t) => {
@@ -192,6 +192,23 @@ document.addEventListener("pointermove", (e) => { if (!panning) return; e.preven
 document.addEventListener("pointerup", (e) => { if (!panning) return; e.stopPropagation(); panning = null; document.body.classList.remove("grabbing"); }, true);
 document.addEventListener("mousedown", (e) => { if (spaceDown) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener("dragstart", (e) => { if (spaceDown) e.preventDefault(); }, true);
+
+// auto-rolagem ao arrastar: perto do topo/base rola a pagina, perto das laterais rola o quadro; quanto mais perto da borda, mais rapido
+const AS = { on: false, x: 0, y: 0, raf: 0 };
+function asLoop() { if (!AS.on) { AS.raf = 0; return; }
+  const top = document.querySelector("header").getBoundingClientRect().bottom, E = 140, MAX = 55, bd = $("board");
+  const sp = (d) => Math.round(MAX * Math.min(1, Math.max(0, (E - d) / E)) ** 1.5);
+  let dy = 0, dx = 0;
+  if (AS.y < top + E) dy = -sp(AS.y - top); else if (AS.y > innerHeight - E) dy = sp(innerHeight - AS.y);
+  if (AS.x < E) dx = -sp(AS.x); else if (AS.x > innerWidth - E) dx = sp(innerWidth - AS.x);
+  if (dy) window.scrollBy(0, dy); if (dx) bd.scrollLeft += dx;
+  AS.raf = requestAnimationFrame(asLoop); }
+const asPos = (e) => { if (e.clientX || e.clientY) { AS.x = e.clientX; AS.y = e.clientY; } };
+document.addEventListener("dragstart", (e) => { AS.on = true; asPos(e); if (!AS.raf) AS.raf = requestAnimationFrame(asLoop); }, true);
+document.addEventListener("dragover", asPos, true); document.addEventListener("drag", asPos, true);
+document.addEventListener("pointermove", (e) => { if (AS.on) asPos(e); }, true);
+const asStop = () => { AS.on = false; };
+document.addEventListener("dragend", asStop, true); document.addEventListener("drop", asStop, true);
 fetch("data.json?v=" + Date.now()).then((r) => r.json()).then((d) => {
   DATA = d; DATA.forEach((c) => c.refs.forEach((r) => REF[r.t] = r));
   try { state = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { state = null; }
